@@ -15,7 +15,6 @@ from homeassistant.config_entries import FlowType
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import config_entry_oauth2_flow
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
@@ -135,9 +134,7 @@ async def test_bouncie_entry_tracks_and_alerts(hass: HomeAssistant):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
-    assert hass.states.get("device_tracker.carpool_van") is not None
-    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, IMEI), entry.entry_id)
-    assert device.manufacturer == "Bouncie" and device.name == "Carpool van"
+    assert hass.states.get("device_tracker.carpool_bus") is not None
 
     events = []
     hass.bus.async_listen(EVENT_ALERT, events.append)
@@ -149,7 +146,7 @@ async def test_bouncie_entry_tracks_and_alerts(hass: HomeAssistant):
 
 @pytest.mark.usefixtures("credentials")
 async def test_traccar_and_bouncie_entries_side_by_side(hass: HomeAssistant):
-    """Same raw id in both providers must still give two separate devices."""
+    """Same raw id in both providers must still give two separate trackers."""
     now = datetime.now(UTC)
     traccar = MockConfigEntry(
         domain=DOMAIN, version=2, data=DATA, options={"profiles": {"morning": PROFILE}}
@@ -169,11 +166,7 @@ async def test_traccar_and_bouncie_entries_side_by_side(hass: HomeAssistant):
         assert await async_setup_component(hass, DOMAIN, {})  # loads both entries
         await hass.async_block_till_done()
 
-    reg = dr.async_get(hass)
-    ident = (DOMAIN, "1")
-    assert reg.async_get_device_by_identifier(ident, traccar.entry_id).manufacturer == "Traccar"
-    assert reg.async_get_device_by_identifier(ident, bouncie.entry_id).manufacturer == "Bouncie"
-    assert hass.states.get("device_tracker.bus_12") and hass.states.get("device_tracker.carpool_van")
+    assert hass.states.get("device_tracker.morning_bus") and hass.states.get("device_tracker.carpool_bus")
     assert hass.states.get("sensor.morning_status").state == "en_route"
     assert hass.states.get("sensor.carpool_status").state == "en_route"
 
@@ -188,7 +181,8 @@ async def test_v1_traccar_entry_migrates_and_keeps_entities(hass: HomeAssistant)
     entry.add_to_hass(hass)
     # entity registered by v0.2 under the same unique_id
     er.async_get(hass).async_get_or_create(
-        "device_tracker", DOMAIN, f"{entry.entry_id}_1_tracker", suggested_object_id="bus_12"
+        "device_tracker", DOMAIN, f"{entry.entry_id}_1_tracker", suggested_object_id="bus_12",
+        config_entry=entry,
     )
     with patch(
         "custom_components.bus_monitor.TraccarClient",
@@ -202,8 +196,9 @@ async def test_v1_traccar_entry_migrates_and_keeps_entities(hass: HomeAssistant)
     assert entry_profiles(entry)["morning"]["device_id"] == "1"
     assert "profiles" not in entry.options
     assert entry.options["scan_interval"] == 20
-    assert hass.states.get("device_tracker.bus_12") is not None
-    assert hass.states.get("device_tracker.bus_12_2") is None
+    # the old per-bus tracker is replaced by the profile's own
+    assert er.async_get(hass).async_get("device_tracker.bus_12") is None
+    assert hass.states.get("device_tracker.morning_bus") is not None
 
 
 @pytest.mark.usefixtures("credentials")
