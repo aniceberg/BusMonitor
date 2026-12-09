@@ -170,10 +170,23 @@ sequence:
    Assistant project. Say "Hey Google, sync my devices". Scripts appear in Google as **scenes** and
    don't show on the main Google Home dashboard.
 4. **Assign the script to an area.** Other members of your Google household can't use it otherwise.
-5. In the Google Home app, create a **Household** routine. Set the starter to the voice phrase
-   `where is the bus` and the action to run the **Where is the bus** scene. Add more starters for
-   the other ways your family asks, such as `where is my bus`. If Google answers with the news or a
-   web search instead, it didn't match any starter.
+5. Make the routine in the Google Home app's **previous routine editor**. The current "Create an
+   automation" editor allows only one spoken phrase and can't run a scene. Don't copy a built-in
+   routine such as "Good morning" either: its "Play the news" action can't be removed, even from a
+   copy.
+   1. Go to **Automations** and tap **Create an automation**.
+   2. Choose **Previous household editor** (everyone in the home can use it) or **Previous personal
+      editor**, tap **New**, then pick household or personal again if asked.
+   3. Under **How to start**, choose the spoken phrase and enter `where is the bus`. Tap **Add
+      another** for the other ways your family asks, such as `where's the bus`, `where is my bus`
+      and `where's my bus`.
+   4. Under **Actions**, choose **Adjust home devices** → **Linked to you** → **Add scenes**, and
+      pick **Where is the bus**.
+   5. Save the routine.
+
+   If Google answers with the news or a web search, it didn't match a phrase, or the routine has a
+   news action. If nothing is spoken, check the script's trace in Home Assistant to see whether
+   Google ran it.
 
 ### "Alexa, where is the bus?"
 1. Set up the **Alexa Devices** integration, then paste this script:
