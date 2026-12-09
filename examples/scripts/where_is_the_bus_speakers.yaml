@@ -1,7 +1,8 @@
 # Script: say where the bus is on Google Home / Nest (or any media player with TTS).
 # Settings > Automations & scenes > Scripts > Create script > Create new script,
 # then the top-right menu > Edit in YAML, and replace everything with this.
-# With more than one bus profile, add  profile: <profile name>  under the bus_monitor action.
+# Without a profile it follows the run that's on now, or the next one. To always ask about
+# one profile, add  profile: <profile name>  under the bus_monitor action.
 # Change: tts_entity, media_player_entity.
 alias: Where is the bus
 description: Says where the bus is on the speakers.

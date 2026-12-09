@@ -398,25 +398,63 @@ async def test_services_find_the_profile_by_name_or_alone(hass: HomeAssistant):
         await describe({"profile": "afternoon"})
 
 
-async def test_services_need_a_profile_when_there_are_several(hass: HomeAssistant):
-    from homeassistant.exceptions import ServiceValidationError
+async def test_services_pick_the_current_or_next_run(hass: HomeAssistant, freezer):
+    from homeassistant.util import dt as dt_util
 
-    now = datetime.now(UTC)
-    afternoon = {**PROFILE, "name": "After School"}
+    tz = dt_util.get_default_time_zone()
+    freezer.move_to(datetime(2026, 12, 9, 8, 0, tzinfo=tz))  # a Wednesday
+    morning = {**PROFILE, "active_start": "08:15", "active_end": "09:00", "weekdays": [0, 1, 2, 3, 4]}
+    afternoon = {
+        **PROFILE, "name": "After School", "active_start": "16:00", "active_end": "17:00",
+        "weekdays": [0, 1, 2, 3],
+    }
     entry = await _setup(
         hass,
-        _client([Position("1", 40.0015, -75.0, now, speed_mps=8, course=0.0)]),
-        {"morning": PROFILE, "after_school": afternoon},
+        _client([Position("1", 40.0015, -75.0, datetime.now(UTC), speed_mps=8, course=0.0)]),
+        {"morning": morning, "after_school": afternoon},
     )
     _stub_streets(entry)
-    with pytest.raises(ServiceValidationError, match="choose one: After School, Morning"):
-        await hass.services.async_call(
-            DOMAIN, "describe_location", {}, blocking=True, return_response=True
-        )
+    picked = []
+    real = entry.runtime_data.reset_trip
+    entry.runtime_data.reset_trip = lambda pid: (picked.append(pid), real(pid))
+
+    for when, expected in (
+        (datetime(2026, 12, 9, 7, 0), "morning"),  # before school
+        (datetime(2026, 12, 9, 8, 30), "morning"),  # during the morning run
+        (datetime(2026, 12, 9, 9, 20), "morning"),  # the morning run just ended
+        (datetime(2026, 12, 9, 11, 0), "after_school"),  # the afternoon run is next
+        (datetime(2026, 12, 9, 16, 30), "after_school"),  # during the afternoon run
+        (datetime(2026, 12, 9, 23, 0), "morning"),  # tomorrow morning is next
+        (datetime(2026, 12, 11, 15, 0), "morning"),  # Friday: no afternoon run
+    ):
+        freezer.move_to(when.replace(tzinfo=tz))
+        picked.clear()
+        await hass.services.async_call(DOMAIN, "reset_trip", {}, blocking=True)
+        assert picked == [expected], when
+
     resp = await hass.services.async_call(
         DOMAIN, "describe_location", {"profile": "after school"}, blocking=True, return_response=True
     )
     assert resp["known"] is True
+
+
+async def test_services_skip_a_profile_whose_school_year_ended(hass: HomeAssistant, freezer):
+    from homeassistant.util import dt as dt_util
+
+    freezer.move_to(datetime(2026, 12, 9, 8, 30, tzinfo=dt_util.get_default_time_zone()))
+    window = {"active_start": "08:15", "active_end": "09:00", "weekdays": [0, 1, 2, 3, 4]}
+    last_year = {**PROFILE, **window, "name": "Last Year", "season_end": "2026-06-30"}
+    this_year = {**PROFILE, **window, "name": "This Year", "season_end": "2027-06-30"}
+    entry = await _setup(
+        hass,
+        _client([Position("1", 40.0015, -75.0, datetime.now(UTC), speed_mps=8, course=0.0)]),
+        {"last_year": last_year, "this_year": this_year},
+    )
+    picked = []
+    real = entry.runtime_data.reset_trip
+    entry.runtime_data.reset_trip = lambda pid: (picked.append(pid), real(pid))
+    await hass.services.async_call(DOMAIN, "reset_trip", {}, blocking=True)
+    assert picked == ["this_year"]
 
 
 async def test_checkpoint_from_bus_position_keeps_map_radius(hass: HomeAssistant):

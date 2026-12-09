@@ -14,7 +14,7 @@ where the words go. Each sample below is one paste away from working.
 
 | Value | Where to find it |
 |---|---|
-| `profile` | In actions such as `bus_monitor.describe_location`, the profile name (for example `Morning`). Leave it out if you have only one profile. In alert triggers (`event_data`), use the profile id: Bus Monitor → the profile's ⋮ menu → **Reconfigure** → **Edit the profile** shows `profile: ...`. |
+| `profile` | In actions such as `bus_monitor.describe_location`, the profile name (for example `Morning`). Leave it out to use the run that's on now or just ended, otherwise the next one: with a morning and an afternoon profile, "where is the bus" follows the right trip by itself. In alert triggers (`event_data`), use the profile id: Bus Monitor → the profile's ⋮ menu → **Reconfigure** → **Edit the profile** shows `profile: ...`. |
 | TTS entity (`tts.…`) | Settings → Voice assistants, or Developer tools → States, filtered by `tts.` |
 | Speaker (`media_player.…`) | Developer tools → States, filtered by `media_player.` A speaker group announces in every room. |
 | Echo (`notify.…_speak` / `notify.…_announce`) | The **Alexa Devices** integration creates these. Developer tools → States, filtered by `notify.` |

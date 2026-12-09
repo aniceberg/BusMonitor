@@ -91,7 +91,7 @@
       "fields": {
         "profile": {
           "name": "Profile",
-          "description": "Profile name or id. Leave empty when you have only one profile."
+          "description": "Profile name or id. Leave empty to use the run that's on now (or just ended), otherwise the next one."
         }
       }
     },
@@ -101,7 +101,7 @@
       "fields": {
         "profile": {
           "name": "Profile",
-          "description": "Profile name or id. Leave empty when you have only one profile."
+          "description": "Profile name or id. Leave empty to use the run that's on now (or just ended), otherwise the next one."
         },
         "minutes": {
           "name": "Minutes",
@@ -115,7 +115,7 @@
       "fields": {
         "profile": {
           "name": "Profile",
-          "description": "Profile name or id. Leave empty when you have only one profile."
+          "description": "Profile name or id. Leave empty to use the run that's on now (or just ended), otherwise the next one."
         },
         "tts_entity": {
           "name": "TTS entity",
