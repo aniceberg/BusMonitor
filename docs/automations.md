@@ -14,7 +14,7 @@ where the words go. Each sample below is one paste away from working.
 
 | Value | Where to find it |
 |---|---|
-| `profile` | Bus Monitor → the profile's ⋮ menu → **Reconfigure** → **Edit the profile**. The screen shows `profile: ...`. It's usually the profile name in lowercase with underscores. |
+| `profile` | In actions such as `bus_monitor.describe_location`, the profile name (for example `Morning`). Leave it out if you have only one profile. In alert triggers (`event_data`), use the profile id: Bus Monitor → the profile's ⋮ menu → **Reconfigure** → **Edit the profile** shows `profile: ...`. |
 | TTS entity (`tts.…`) | Settings → Voice assistants, or Developer tools → States, filtered by `tts.` |
 | Speaker (`media_player.…`) | Developer tools → States, filtered by `media_player.` A speaker group announces in every room. |
 | Echo (`notify.…_speak` / `notify.…_announce`) | The **Alexa Devices** integration creates these. Developer tools → States, filtered by `notify.` |
@@ -145,8 +145,6 @@ triggers:
       - "where's the bus"
 actions:
   - action: bus_monitor.describe_location
-    data:
-      profile: morning
     response_variable: bus
   - set_conversation_response: "{{ bus.text }}"
 ```
@@ -162,7 +160,6 @@ mode: single
 sequence:
   - action: bus_monitor.describe_location
     data:
-      profile: morning
       tts_entity: tts.google_translate_en_com
       media_player_entity:
         - media_player.kitchen_speaker
@@ -174,7 +171,9 @@ sequence:
    don't show on the main Google Home dashboard.
 4. **Assign the script to an area.** Other members of your Google household can't use it otherwise.
 5. In the Google Home app, create a **Household** routine. Set the starter to the voice phrase
-   `where is the bus` and the action to run the **Where is the bus** scene.
+   `where is the bus` and the action to run the **Where is the bus** scene. Add more starters for
+   the other ways your family asks, such as `where is my bus`. If Google answers with the news or a
+   web search instead, it didn't match any starter.
 
 ### "Alexa, where is the bus?"
 1. Set up the **Alexa Devices** integration, then paste this script:
@@ -186,8 +185,6 @@ icon: mdi:bus-school
 mode: single
 sequence:
   - action: bus_monitor.describe_location
-    data:
-      profile: morning
     response_variable: bus
   - action: notify.send_message
     target:

@@ -19,6 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
 from .calibration import checkpoint_stats, suggest_checkpoints
 from .const import (
@@ -55,16 +56,16 @@ PLATFORMS = [Platform.DEVICE_TRACKER, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 type BusMonitorConfigEntry = ConfigEntry[BusMonitorCoordinator]
 
-RESET_SCHEMA = vol.Schema({vol.Required("profile"): cv.string})
+RESET_SCHEMA = vol.Schema({vol.Optional("profile"): cv.string})
 SUGGEST_SCHEMA = vol.Schema(
     {
-        vol.Required("profile"): cv.string,
+        vol.Optional("profile"): cv.string,
         vol.Optional("minutes", default=[10, 5, 2]): vol.All(cv.ensure_list, [vol.Coerce(int)]),
     }
 )
 DESCRIBE_SCHEMA = vol.Schema(
     {
-        vol.Required("profile"): cv.string,
+        vol.Optional("profile"): cv.string,
         vol.Optional("tts_entity"): cv.entity_id,
         vol.Optional("media_player_entity"): cv.entity_ids,
     }
@@ -192,11 +193,30 @@ async def _async_reload(hass: HomeAssistant, entry: BusMonitorConfigEntry) -> No
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-def _find(hass: HomeAssistant, profile: str) -> BusMonitorCoordinator:
-    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
-        if profile in entry.runtime_data.trackers:
-            return entry.runtime_data
-    raise ServiceValidationError(f"Unknown bus profile '{profile}'")
+def _find(hass: HomeAssistant, profile: str | None) -> tuple[BusMonitorCoordinator, str]:
+    """Find a profile by its id or its name; with no profile given, use the only one."""
+    found = [
+        (entry.runtime_data, pid, tracker.config.name)
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        for pid, tracker in entry.runtime_data.trackers.items()
+    ]
+    if not profile or not profile.strip():
+        if len(found) == 1:
+            return found[0][0], found[0][1]
+        if not found:
+            raise ServiceValidationError("No bus profiles are set up yet")
+        names = ", ".join(sorted(name for _, _, name in found))
+        raise ServiceValidationError(f"Several bus profiles exist, choose one: {names}")
+    wanted = profile.strip()
+    for coord, pid, _ in found:
+        if pid == wanted:
+            return coord, pid
+    for key in (wanted.casefold(), slugify(wanted)):
+        for coord, pid, name in found:
+            if key in (name.casefold(), slugify(name), pid.casefold()):
+                return coord, pid
+    names = ", ".join(sorted(name for _, _, name in found)) or "none"
+    raise ServiceValidationError(f"Unknown bus profile '{profile}'. Profiles: {names}")
 
 
 def _register_services(hass: HomeAssistant) -> None:
@@ -204,11 +224,11 @@ def _register_services(hass: HomeAssistant) -> None:
         return
 
     async def reset_trip(call: ServiceCall) -> None:
-        _find(hass, call.data["profile"]).reset_trip(call.data["profile"])
+        coord, profile = _find(hass, call.data.get("profile"))
+        coord.reset_trip(profile)
 
     async def suggest(call: ServiceCall) -> dict:
-        profile = call.data["profile"]
-        coord = _find(hass, profile)
+        coord, profile = _find(hass, call.data.get("profile"))
         trips = coord.recorder.trips_for(profile)
         cfg = coord.trackers[profile].config
         return {
@@ -221,8 +241,8 @@ def _register_services(hass: HomeAssistant) -> None:
         }
 
     async def describe(call: ServiceCall) -> dict:
-        profile = call.data["profile"]
-        result = await async_describe(hass, _find(hass, profile), profile)
+        coord, profile = _find(hass, call.data.get("profile"))
+        result = await async_describe(hass, coord, profile)
         if call.data.get("tts_entity") and call.data.get("media_player_entity"):
             await hass.services.async_call(
                 "tts",
