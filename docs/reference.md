@@ -77,9 +77,12 @@ Late alerts also carry `checkpoint` (the first one missed), `due` and `minutes_l
   - "actual minutes" per checkpoint: the median of real trips, with p10, p90 and count as attributes
 
 ## Services
-- `bus_monitor.describe_location` (`profile`, optional `tts_entity` and `media_player_entity`) returns
+- `bus_monitor.describe_location` (optional `profile`, `tts_entity` and `media_player_entity`) returns
   `text` and details: the street the bus is on, the cross streets either side, its heading, and the
   distance and minutes to your stop. It can also speak the answer on your speakers.
-- `bus_monitor.suggest_checkpoints` (`profile`, `minutes: [10, 5, 2]`) returns suggested coordinates
+- `bus_monitor.suggest_checkpoints` (optional `profile`, `minutes: [10, 5, 2]`) returns suggested coordinates
   from recorded trips, plus the actual minutes to the stop from each current checkpoint.
-- `bus_monitor.reset_trip` (`profile`) clears today's alert state.
+- `bus_monitor.reset_trip` (optional `profile`) clears today's alert state.
+
+`profile` takes the profile's name (any capitalisation) or its id. Leave it out to use the run
+that's on now or ended in the last 30 minutes, otherwise the next one to start on a school day.

@@ -3,6 +3,8 @@ GPS tracker already in Home Assistant."""
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
@@ -43,7 +45,7 @@ from .coordinator import BusMonitorCoordinator
 from .entity import bus_device_info
 from .geocoder import OverpassGeocoder
 from .locator import async_describe
-from .models import default_season_end
+from .models import BusConfig, default_season_end
 from .panel import async_setup_frontend, async_update_panel
 from .profiles import entry_profiles, new_profile_subentry
 from .providers import CannotConnect, InvalidAuth, Provider
@@ -193,20 +195,41 @@ async def _async_reload(hass: HomeAssistant, entry: BusMonitorConfigEntry) -> No
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+RECENT_WINDOW_S = 30 * 60  # a run that ended this recently still counts as the current one
+
+
+def _window_rank(cfg: BusConfig, now: datetime) -> float:
+    """Seconds until the profile's run is the relevant one: 0 while it runs or just ended,
+    otherwise the time until its next watch window starts on one of its school days."""
+    best = float("inf")
+    for offset in range(8):
+        day = now.date() + timedelta(days=offset)
+        if day.weekday() not in cfg.weekdays:
+            continue
+        start = datetime.combine(day, cfg.active_start, tzinfo=now.tzinfo)
+        end = datetime.combine(day, cfg.active_end, tzinfo=now.tzinfo)
+        if now <= end + timedelta(seconds=RECENT_WINDOW_S):
+            best = max((start - now).total_seconds(), 0)
+            break
+    return best
+
+
 def _find(hass: HomeAssistant, profile: str | None) -> tuple[BusMonitorCoordinator, str]:
-    """Find a profile by its id or its name; with no profile given, use the only one."""
+    """Find a profile by its id or its name.
+
+    With no profile given, use the run that is on now (or just ended), else the next one.
+    """
     found = [
         (entry.runtime_data, pid, tracker.config.name)
         for entry in hass.config_entries.async_loaded_entries(DOMAIN)
         for pid, tracker in entry.runtime_data.trackers.items()
     ]
     if not profile or not profile.strip():
-        if len(found) == 1:
-            return found[0][0], found[0][1]
         if not found:
             raise ServiceValidationError("No bus profiles are set up yet")
-        names = ", ".join(sorted(name for _, _, name in found))
-        raise ServiceValidationError(f"Several bus profiles exist, choose one: {names}")
+        now = dt_util.now()
+        coord, pid, _ = min(found, key=lambda f: _window_rank(f[0].trackers[f[1]].config, now))
+        return coord, pid
     wanted = profile.strip()
     for coord, pid, _ in found:
         if pid == wanted:
