@@ -54,7 +54,7 @@ async def test_no_polling_outside_the_watch_window(hass: HomeAssistant):
     await _setup(hass, client, NEVER)
     # one fetch at startup so the map and tracker have a position
     assert client.positions.await_count == 1
-    assert hass.states.get("device_tracker.bus_12").state != "unavailable"
+    assert hass.states.get("device_tracker.morning_bus").state != "unavailable"
     for _ in range(3):
         await _tick(hass)
     assert client.positions.await_count == 1

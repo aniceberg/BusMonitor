@@ -18,6 +18,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_entry_oauth2_flow
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -42,7 +43,6 @@ from .const import (
     STREETS_STORAGE_VERSION,
 )
 from .coordinator import BusMonitorCoordinator
-from .entity import bus_device_info
 from .geocoder import OverpassGeocoder
 from .locator import async_describe
 from .models import BusConfig, default_season_end
@@ -153,12 +153,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BusMonitorConfigEntry) -
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    # Register the buses first, so each profile's device can point at its bus.
-    dev_reg = dr.async_get(hass)
-    for device_id in device_ids:
-        coordinator.bus_devices[device_id] = dev_reg.async_get_or_create(
-            config_entry_id=entry.entry_id, **bus_device_info(coordinator, device_id)
-        ).id
+    _remove_bus_devices(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_register_websocket(hass)
@@ -167,6 +162,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: BusMonitorConfigEntry) -
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     _register_services(hass)
     return True
+
+
+def _remove_bus_devices(hass: HomeAssistant, entry: BusMonitorConfigEntry) -> None:
+    """Remove the per-bus devices and trackers from before v0.8.3.
+
+    Each profile now has its own bus tracker, so a bus no longer needs a device outside
+    the profiles (Home Assistant listed it under "Devices that don't belong to a sub-entry").
+    """
+    dev_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        ours = [i for d, i in device.identifiers if d == DOMAIN]
+        if ours and not any(i.startswith("profile_") for i in ours):
+            dev_reg.async_remove_device(device.id)
+    ent_reg = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if entity.domain == "device_tracker" and entity.unique_id.endswith("_tracker"):
+            ent_reg.async_remove(entity.entity_id)
 
 
 async def _async_geocoder(hass: HomeAssistant) -> OverpassGeocoder:

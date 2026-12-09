@@ -67,9 +67,12 @@ e.g. "Bus 12"), `profile`, `profile_name`, `device_id`, `label`, `minutes`, `str
 Late alerts also carry `checkpoint` (the first one missed), `due` and `minutes_late`.
 
 ## Entities
-- **Per bus:** a device with a `device_tracker` showing its live location.
-- **Per profile:** its own device, linked to its bus. Profiles added from v0.7.0 get entity IDs like
+- **Per profile:** its own device. Profiles added from v0.7.0 get entity IDs like
   `sensor.morning_status`, and older ones keep theirs. Each profile has:
+  - bus: a `device_tracker` with the bus's live location, e.g. `device_tracker.morning_bus`. Two
+    profiles on the same bus each have one. Before v0.8.3 there was one tracker per bus
+    (`device_tracker.bus_12`), listed under "Devices that don't belong to a sub-entry"; updating
+    removes it, so point any automation or map card at the profile's tracker.
   - status: `idle`, `en_route`, `near`, `arrived`, `not_running` or `season_over`
   - last alert
   - distance to stop

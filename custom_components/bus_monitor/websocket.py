@@ -72,7 +72,7 @@ def ws_overview(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
                     "bus": cfg.bus_name or cfg.name,
                     "device_id": cfg.device_id,
                     "tracker_entity": registry.async_get_entity_id(
-                        "device_tracker", DOMAIN, f"{entry.entry_id}_{cfg.device_id}_tracker"
+                        "device_tracker", DOMAIN, f"{entry.entry_id}_{pid}_bus"
                     ),
                     "stop": cfg.stop.as_dict() if cfg.stop else None,
                     # effective positions (auto-placed ones where they currently are)

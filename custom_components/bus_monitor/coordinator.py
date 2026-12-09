@@ -81,7 +81,6 @@ class BusMonitorCoordinator(DataUpdateCoordinator[dict[str, Position]]):
         self.auto_positions: dict[str, dict[str, list]] = {}  # profile -> label -> [lat, lon, trips]
         self._last_save = 0.0
         self.subentry_ids: dict[str, str] = {}  # profile id -> its config subentry
-        self.bus_devices: dict[str, str] = {}  # provider device id -> device registry id
         for profile_id, sub in profile_subentries(entry).items():
             self.subentry_ids[profile_id] = sub.subentry_id
             raw = profile_settings(sub)

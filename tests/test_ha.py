@@ -271,7 +271,7 @@ async def test_setup_creates_entities_and_fires_alert(hass: HomeAssistant):
     client = _client([_pos(39.980, now - timedelta(seconds=30))])
     entry = await _setup(hass, client)
 
-    assert hass.states.get("device_tracker.bus_12") is not None
+    assert hass.states.get("device_tracker.morning_bus") is not None
     assert hass.states.get("sensor.morning_status").state == "en_route"
 
     events = []
@@ -534,7 +534,7 @@ async def test_panel_registered_and_websocket_api(hass: HomeAssistant, hass_ws_c
     ov = (await ws.receive_json())["result"]
     prof = ov["profiles"][0]
     assert ov["can_edit"] and prof["id"] == "morning" and prof["bus"] == "Bus 12"
-    assert prof["tracker_entity"] == "device_tracker.bus_12" and prof["trips"] == 1
+    assert prof["tracker_entity"] == "device_tracker.morning_bus" and prof["trips"] == 1
 
     await ws.send_json({"id": 2, "type": "bus_monitor/route", "profile": "morning"})
     route = (await ws.receive_json())["result"]
@@ -877,7 +877,7 @@ async def test_edit_profile_can_switch_to_a_bus_not_picked_at_setup(hass: HomeAs
     """New school year, new bus: any vehicle on the account can be chosen, no re-setup."""
     client = _client([_pos(39.98, datetime.now(UTC)), Position("2", 39.95, -75.0, datetime.now(UTC))])
     entry = await _setup(hass, client)
-    assert hass.states.get("device_tracker.bus_34") is None  # only Bus 12 was picked
+    assert hass.states.get("device_tracker.morning_bus").attributes["latitude"] == 39.98
 
     with patch("custom_components.bus_monitor.TraccarClient", return_value=client):
         result = await _open_profile(hass, entry, "morning", "profile")
@@ -890,7 +890,7 @@ async def test_edit_profile_can_switch_to_a_bus_not_picked_at_setup(hass: HomeAs
     coord = entry.runtime_data
     assert coord.trackers["morning"].config.device_id == "2" and "2" in coord.device_ids
     assert coord.trackers["morning"].config.bus_name == "Bus 34"
-    assert hass.states.get("device_tracker.bus_34") is not None
+    assert hass.states.get("device_tracker.morning_bus").attributes["latitude"] == 39.95
     assert hass.states.get("sensor.morning_status") is not None  # entity ids are kept
 
 
@@ -970,8 +970,41 @@ async def test_deleting_a_profile_removes_only_its_entities(hass: HomeAssistant)
     reg = er.async_get(hass)
     assert reg.async_get("sensor.afternoon_status") is None
     assert reg.async_get("sensor.morning_status") is not None
-    assert reg.async_get("device_tracker.bus_12") is not None  # the bus stays
+    assert reg.async_get("device_tracker.afternoon_bus") is None
+    assert reg.async_get("device_tracker.morning_bus") is not None
     assert set(entry.runtime_data.trackers) == {"morning"}
+
+
+async def test_upgrade_removes_the_bus_device_outside_the_profiles(hass: HomeAssistant):
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=2, data=DATA,
+        options={"profiles": {"morning": PROFILE, "afternoon": {**PROFILE, "name": "Afternoon"}}},
+    )
+    entry.add_to_hass(hass)
+    # what v0.8.2 left: a device per bus, holding the bus's tracker
+    bus = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "1")}, name="Bus 12"
+    )
+    er.async_get(hass).async_get_or_create(
+        "device_tracker", DOMAIN, f"{entry.entry_id}_1_tracker", suggested_object_id="bus_12",
+        config_entry=entry, device_id=bus.id,
+    )
+    with patch("custom_components.bus_monitor.TraccarClient", return_value=_client([_pos(39.98, datetime.now(UTC))])):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert sorted(d.name for d in devices) == ["Afternoon", "Morning"]
+    assert all(d.config_subentry_id is not None for d in devices)
+    reg = er.async_get(hass)
+    assert reg.async_get("device_tracker.bus_12") is None
+    for pid in ("morning", "afternoon"):
+        state = hass.states.get(f"device_tracker.{pid}_bus")
+        assert state.attributes["latitude"] == 39.98
+        assert reg.async_get(state.entity_id).config_subentry_id == profile_subentries(entry)[pid].subentry_id
 
 
 async def test_options_are_just_the_connection_settings(hass: HomeAssistant):
