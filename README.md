@@ -56,6 +56,8 @@ Import the blueprint, then pick a voice and your speakers:
 ### 5. Add your alert points
 Open **Bus Monitor** in the sidebar, then add checkpoints on the map. "Minutes away" and street alerts
 come from these. Arrival, running-late and "no GPS fix" alerts work without them.
+**⚙ Bus Monitor Settings** at the top right of the page opens the integration page, where you add
+or edit profiles.
 
 For "where is the bus?" by voice, Amazon Echo or phone alerts, see the
 [automation guide](docs/automations.md), which has YAML you can paste.
