@@ -3,6 +3,7 @@
 import * as L from "./leaflet/leaflet-src.esm.js";
 
 const BASE = new URL(".", import.meta.url).pathname; // e.g. /bus_monitor_static/
+const SETTINGS_URL = "/config/integrations/integration/bus_monitor";
 const R = 6371008.8;
 const rad = Math.PI / 180;
 
@@ -114,6 +115,12 @@ class BusMonitorPanel extends HTMLElement {
                    border-bottom: var(--app-header-border-bottom, none); box-sizing: border-box; flex: none; }
         .toolbar .title { font-size: 20px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .toolbar select { font: inherit; font-size: 14px; padding: 4px 6px; border-radius: 6px; max-width: 45vw; }
+        .toolbar .settings { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none;
+                             font-size: 14px; white-space: nowrap; padding: 6px 8px; border-radius: 6px; }
+        .toolbar .settings:hover, .toolbar .settings:focus-visible { background: rgba(255,255,255,.15); }
+        .toolbar .settings[hidden] { display: none; }
+        .toolbar .settings ha-icon { --mdc-icon-size: 20px; }
+        @media (max-width: 600px) { .toolbar .settings span { display: none; } } /* phones: gear only */
         .body { flex: 1; display: flex; min-height: 0; }
         .map { flex: 1; min-width: 0; position: relative; }
         .map.adding { cursor: crosshair; }
@@ -184,6 +191,9 @@ class BusMonitorPanel extends HTMLElement {
         <ha-menu-button></ha-menu-button>
         <div class="title">Bus Monitor</div>
         <select id="profile" aria-label="Bus profile"></select>
+        <a class="settings" id="settings" href="${SETTINGS_URL}" title="Bus Monitor Settings" hidden>
+          <ha-icon icon="mdi:cog"></ha-icon><span>Bus Monitor Settings</span>
+        </a>
       </div>
       <div class="body">
         <div class="map" id="mapwrap"><div id="map"></div></div>
@@ -193,6 +203,13 @@ class BusMonitorPanel extends HTMLElement {
     this._menuBtn.hass = this._hass;
     this._menuBtn.narrow = this._narrow;
     this.shadowRoot.getElementById("profile").addEventListener("change", (e) => this._select(e.target.value));
+    this.shadowRoot.getElementById("settings").addEventListener("click", (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // let new-tab clicks through
+      e.preventDefault();
+      // Navigate inside Home Assistant's app instead of reloading the page.
+      history.pushState(null, "", SETTINGS_URL);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    });
 
     if (this._hass?.themes?.darkMode) this.shadowRoot.getElementById("mapwrap").classList.add("dark");
     this._map = L.map(this.shadowRoot.getElementById("map"), { zoomControl: true, zoomSnap: 0.25 }).setView([40.65, -73.95], 13);
@@ -228,6 +245,8 @@ class BusMonitorPanel extends HTMLElement {
       const ov = await this._hass.callWS({ type: "bus_monitor/overview" });
       this._profiles = ov.profiles;
       this._canEdit = ov.can_edit;
+      // Settings are admin-only in Home Assistant, so only admins get the link.
+      this.shadowRoot.getElementById("settings").hidden = !ov.can_edit;
     } catch (err) {
       this._error = err.message || String(err);
       this._renderSide();
