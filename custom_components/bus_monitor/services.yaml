@@ -1,16 +1,16 @@
 reset_trip:
   fields:
     profile:
-      required: true
-      example: morning_bus_12
+      required: false
+      example: Morning
       selector:
         text:
 
 suggest_checkpoints:
   fields:
     profile:
-      required: true
-      example: morning_bus_12
+      required: false
+      example: Morning
       selector:
         text:
     minutes:
@@ -21,8 +21,8 @@ suggest_checkpoints:
 describe_location:
   fields:
     profile:
-      required: true
-      example: morning
+      required: false
+      example: Morning
       selector:
         text:
     tts_entity:

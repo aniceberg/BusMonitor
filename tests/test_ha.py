@@ -222,9 +222,9 @@ PROFILE = {
 }
 
 
-async def _setup(hass, client):
+async def _setup(hass, client, profiles=None):
     entry = MockConfigEntry(
-        domain=DOMAIN, version=2, data=DATA, options={"profiles": {"morning": PROFILE}}
+        domain=DOMAIN, version=2, data=DATA, options={"profiles": profiles or {"morning": PROFILE}}
     )
     entry.add_to_hass(hass)
     with patch("custom_components.bus_monitor.TraccarClient", return_value=client):
@@ -368,6 +368,55 @@ async def test_describe_location_service_speaks_and_returns_text(hass: HomeAssis
     assert resp["text"].startswith("Bus 12 is on Oak Avenue between 3rd Street and 5th Street")
     assert speak[0].data["message"] == resp["text"]
     assert speak[0].data["media_player_entity_id"] == ["media_player.kitchen"]
+
+
+def _stub_streets(entry):
+    from custom_components.bus_monitor.streets import parse_overpass
+    from tests.test_streets import OVERPASS
+
+    entry.runtime_data.geocoder = AsyncMock()
+    entry.runtime_data.geocoder.ways_near = AsyncMock(return_value=parse_overpass(OVERPASS))
+
+
+async def test_services_find_the_profile_by_name_or_alone(hass: HomeAssistant):
+    from homeassistant.exceptions import ServiceValidationError
+
+    now = datetime.now(UTC)
+    entry = await _setup(hass, _client([Position("1", 40.0015, -75.0, now, speed_mps=8, course=0.0)]))
+    _stub_streets(entry)
+
+    async def describe(data):
+        return await hass.services.async_call(
+            DOMAIN, "describe_location", data, blocking=True, return_response=True
+        )
+
+    # one profile: it can be left out, or given by id or by name in any case
+    for data in ({}, {"profile": "morning"}, {"profile": "Morning"}, {"profile": " MORNING "}):
+        assert (await describe(data))["known"] is True
+    await hass.services.async_call(DOMAIN, "reset_trip", {}, blocking=True)
+    with pytest.raises(ServiceValidationError, match="Profiles: Morning"):
+        await describe({"profile": "afternoon"})
+
+
+async def test_services_need_a_profile_when_there_are_several(hass: HomeAssistant):
+    from homeassistant.exceptions import ServiceValidationError
+
+    now = datetime.now(UTC)
+    afternoon = {**PROFILE, "name": "After School"}
+    entry = await _setup(
+        hass,
+        _client([Position("1", 40.0015, -75.0, now, speed_mps=8, course=0.0)]),
+        {"morning": PROFILE, "after_school": afternoon},
+    )
+    _stub_streets(entry)
+    with pytest.raises(ServiceValidationError, match="choose one: After School, Morning"):
+        await hass.services.async_call(
+            DOMAIN, "describe_location", {}, blocking=True, return_response=True
+        )
+    resp = await hass.services.async_call(
+        DOMAIN, "describe_location", {"profile": "after school"}, blocking=True, return_response=True
+    )
+    assert resp["known"] is True
 
 
 async def test_checkpoint_from_bus_position_keeps_map_radius(hass: HomeAssistant):
