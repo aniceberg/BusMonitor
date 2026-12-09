@@ -200,10 +200,13 @@ RECENT_WINDOW_S = 30 * 60  # a run that ended this recently still counts as the 
 
 def _window_rank(cfg: BusConfig, now: datetime) -> float:
     """Seconds until the profile's run is the relevant one: 0 while it runs or just ended,
-    otherwise the time until its next watch window starts on one of its school days."""
+    otherwise the time until its next watch window starts on one of its school days.
+    Days after the profile's season end don't count."""
     best = float("inf")
     for offset in range(8):
         day = now.date() + timedelta(days=offset)
+        if cfg.season_end is not None and day > cfg.season_end:
+            break  # the school year has ended: the profile is paused
         if day.weekday() not in cfg.weekdays:
             continue
         start = datetime.combine(day, cfg.active_start, tzinfo=now.tzinfo)

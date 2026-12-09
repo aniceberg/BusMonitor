@@ -438,6 +438,25 @@ async def test_services_pick_the_current_or_next_run(hass: HomeAssistant, freeze
     assert resp["known"] is True
 
 
+async def test_services_skip_a_profile_whose_school_year_ended(hass: HomeAssistant, freezer):
+    from homeassistant.util import dt as dt_util
+
+    freezer.move_to(datetime(2026, 12, 9, 8, 30, tzinfo=dt_util.get_default_time_zone()))
+    window = {"active_start": "08:15", "active_end": "09:00", "weekdays": [0, 1, 2, 3, 4]}
+    last_year = {**PROFILE, **window, "name": "Last Year", "season_end": "2026-06-30"}
+    this_year = {**PROFILE, **window, "name": "This Year", "season_end": "2027-06-30"}
+    entry = await _setup(
+        hass,
+        _client([Position("1", 40.0015, -75.0, datetime.now(UTC), speed_mps=8, course=0.0)]),
+        {"last_year": last_year, "this_year": this_year},
+    )
+    picked = []
+    real = entry.runtime_data.reset_trip
+    entry.runtime_data.reset_trip = lambda pid: (picked.append(pid), real(pid))
+    await hass.services.async_call(DOMAIN, "reset_trip", {}, blocking=True)
+    assert picked == ["this_year"]
+
+
 async def test_checkpoint_from_bus_position_keeps_map_radius(hass: HomeAssistant):
     now = datetime.now(UTC)
     client = _client([_pos(39.9871, now)])
